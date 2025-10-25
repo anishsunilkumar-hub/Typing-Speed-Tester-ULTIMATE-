@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Typing Speed Tester — ULTIMATE</title>
+  <style>
+    :root{
+      --bg:#f0f4f8; --card:#fff; --text:#222; --muted:#6b7280;
+      --accent:#007bff; --ok:#10b981; --bad:#ef4444;
+    }
+    body.dark { --bg:#0f1724; --card:#0b1624; --text:#e6eef8; --muted:#9aa7b8; --accent:#0ea5e9; --ok:#34d399; --bad:#ff7a7a; }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+      background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; min-height:100vh;
+      padding:20px;
+    }
+    .wrap{width:960px; max-width:100%; display:grid; gap:18px; grid-template-columns: 1fr 360px;}
+    .card{background:var(--card); border-radius:12px; padding:18px; box-shadow:0 6px 20px rgba(2,6,23,0.08);}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px}
+    header h1{font-size:18px; margin:0}
+    .controls{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+    select, button, input[type="checkbox"]{font-size:14px}
+    button{background:var(--accent); color:#fff; border:none; padding:8px 12px; border-radius:8px; cursor:pointer}
+    button:disabled{opacity:.5; cursor:not-allowed}
+    .quote{background:rgba(0,0,0,0.03); padding:12px; border-radius:8px; min-height:80px; white-space:pre-wrap; text-align:left; line-height:1.5}
+    .quote span.correct{color:var(--ok); font-weight:600}
+    .quote span.incorrect{color:var(--bad); text-decoration:underline}
+    textarea{width:100%; min-height:110px; padding:10px; border-radius:8px; border:1px solid rgba(0,0,0,0.08); resize:none; font-size:15px}
+    .meta{display:flex; gap:12px; align-items:center; margin-top:8px; flex-wrap:wrap}
+    .stat{background:rgba(0,0,0,0.03); padding:8px 10px; border-radius:8px; min-width:115px; text-align:left}
+    .small{font-size:12px; color:var(--muted)}
+    #progress-bar{height:8px; background:#ddd; border-radius:999px; overflow:hidden; margin-top:10px}
+    #progress{height:100%; width:0; background:linear-gradient(90deg,var(--accent),#00b894)}
+    .side{display:flex; flex-direction:column; gap:12px;}
+    .leaderboard ul{list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:6px}
+    .leaderboard li{background:rgba(0,0,0,0.03); padding:8px; border-radius:8px; font-size:13px}
+    canvas#graph{width:100%; height:140px; display:block; background:linear-gradient(180deg, rgba(0,0,0,0.03), transparent); border-radius:8px}
+    footer.small{font-size:12px; color:var(--muted); margin-top:8px}
+    .row{display:flex; gap:8px; align-items:center}
+    .mode-toggle{display:flex; gap:6px; align-items:center}
+    .chart-title{font-size:13px; margin:0 0 6px 0}
+    @media(max-width:880px){ .wrap{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <h1>Typing Speed Tester — ULTIMATE ⚡</h1>
+        <div class="controls">
+          <button id="themeBtn">🌙</button>
+          <label class="mode-toggle"><input type="checkbox" id="challengeToggle"> Challenge Mode (30s)</label>
+          <select id="difficulty" title="Difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select>
+        </div>
+      </header>
+
+      <div style="margin-top:12px" class="row">
+        <button id="startBtn">Start Test</button>
+        <button id="restartBtn" disabled>Restart</button>
+        <button id="aiQuoteBtn" title="Generate a fresh AI-style quote">🔁 New AI Quote</button>
+        <button id="saveResultBtn" title="Save last result to leaderboard" style="display:none">🏷 Save Result</button>
+      </div>
+
+      <div id="quote" class="quote" aria-live="polite"></div>
+      <div id="progress-bar"><div id="progress"></div></div>
+
+      <textarea id="input" placeholder="Click Start, then type the displayed text..." disabled spellcheck="false"></textarea>
+
+      <div class="meta">
+        <div class="stat"><div class="small">Time</div><div id="timer">0s</div></div>
+        <div class="stat"><div class="small">WPM</div><div id="wpm">0</div></div>
+        <div class="stat"><div class="small">Accuracy</div><div id="accuracy">0%</div></div>
+        <div class="stat"><div class="small">Mode</div><div id="modeLabel">Normal</div></div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:10px;align-items:center;flex-wrap:wrap">
+        <div class="small">Last run: <span id="lastRun">—</span></div>
+        <div class="small">History stored: <span id="historyCount">0</span></div>
+      </div>
+
+      <footer class="small">Tip: In Challenge Mode the test runs for 30 seconds and loads new sentences automatically — total words across sentences are used to compute WPM.</footer>
+    </div>
+
+    <aside class="side">
+      <div class="card leaderboard">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>🏆 Leaderboard</strong>
+          <button id="clearBoardBtn" style="background:transparent;color:var(--accent);padding:6px">Clear</button>
+        </div>
+        <ul id="leaderboardList"></ul>
+      </div>
+
+      <div class="card">
+        <div class="chart-title">📈 Performance (last 5 WPM)</div>
+        <canvas id="graph" width="400" height="140"></canvas>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center;justify-content:space-between">
+          <button id="showHistoryBtn" style="background:transparent;color:var(--accent);padding:6px">Show History</button>
+          <div class="small">Average: <span id="avgWpm">—</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>Settings & Sounds</strong>
+        <div style="margin-top:8px" class="small">Toggle dark mode, try challenge mode, and save results.</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button id="toggleSoundBtn">🔊 Sound: On</button>
+          <button id="exportBtn" title="Export leaderboard & history">⬇ Export</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+/*  ULTIMATE edition - single-file
+    Features:
+    - AI quote generator (local)
+    - Normal / Challenge mode (30s)
+    - Live highlight correct/incorrect letters
+    - Progress bar
+    - Leaderboard top-5 (localStorage)
+    - History of last 5 WPM with canvas bar chart
+    - Dark mode, sounds, export, clear board
+*/
+
+(function(){
+  // ---- Data & elements ----
+  const DICT = {
+    easy:["The sun rises in the east.","Typing is fun.","I love to learn.","HTML makes pages.","Practice daily."],
+    medium:[
+      "The quick brown fox jumps over the lazy dog.",
+      "Practice makes perfect in everything you do.",
+      "Typing fast is a skill that comes with patience."
+    ],
+    hard:[
+      "Programming requires logic, patience, and creativity to solve complex problems.",
+      "Success comes to those who never give up even when things get tough.",
+      "A journey of a thousand miles begins with a single keystroke on your keyboard."
+    ]
+  };
+
+  // DOM
+  const quoteEl = document.getElementById('quote');
+  const inputEl = document.getElementById('input');
+  const startBtn = document.getElementById('startBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const aiQuoteBtn = document.getElementById('aiQuoteBtn');
+  const timerEl = document.getElementById('timer');
+  const wpmEl = document.getElementById('wpm');
+  const accuracyEl = document.getElementById('accuracy');
+  const difficultyEl = document.getElementById('difficulty');
+  const challengeToggle = document.getElementById('challengeToggle');
+  const progressEl = document.getElementById('progress');
+  const leaderboardList = document.getElementById('leaderboardList');
+  const clearBoardBtn = document.getElementById('clearBoardBtn');
+  const graph = document.getElementById('graph');
+  const avgWpmEl = document.getElementById('avgWpm');
+  const showHistoryBtn = document.getElementById('showHistoryBtn');
+  const themeBtn = document.getElementById('themeBtn');
+  const themeToggle = document.getElementById('themeBtn');
+  const toggleSoundBtn = document.getElementById('toggleSoundBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const modeLabel = document.getElementById('modeLabel');
+  const saveResultBtn = document.getElementById('saveResultBtn');
+  const lastRunEl = document.getElementById('lastRun');
+  const historyCountEl = document.getElementById('historyCount');
+
+  // state
+  let currentSentence = "";
+  let intervalId = null;
+  let elapsed = 0;
+  const NORMAL_TOTAL = 60; // default normal total seconds
+  const CHALLENGE_TOTAL = 30;
+  let totalTime = NORMAL_TOTAL;
+  let started = false;
+  let soundOn = true;
+  let challengeMode = false;
+  let wordsAccum = 0; // for challenge mode total words counted across sentences
+  let lastResult = null;
+
+  // sounds (web-hosted, lightweight)
+  const startSound = new Audio("https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg");
+  const typeSound = new Audio("https://actions.google.com/sounds/v1/foley/typewriter.ogg");
+  const finishSound = new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg");
+  [startSound, typeSound, finishSound].forEach(s=>{ s.volume=0.35; s.preload='auto'; });
+
+  // helpers: localStorage keys
+  const KEY_LEADER = "tst_leaderboard_v3";
+  const KEY_HISTORY = "tst_history_v3"; // array of last WPMs
+
+  function play(s){
+    if(!soundOn) return;
+    try{ s.currentTime=0; s.play().catch(()=>{}); } catch(e){}
+  }
+
+  // ---- AI Quote generator (local templates) ----
+  const aiWordBanks = {
+    subjects: ["education","coding","creativity","discipline","curiosity","effort","learning","practice","consistency","focus"],
+    verbs: ["fuels","drives","shapes","transforms","sharpens","elevates","strengthens","guides"],
+    endings: ["your future.","every success.","the best results.","skills over time.","meaningful progress.","consistent growth."]
+  };
+  function generateAIQuote(level){
+    // more words for hard
+    const s = aiWordBanks.subjects, v = aiWordBanks.verbs, e = aiWordBanks.endings;
+    const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+    let template;
+    if(level==="easy") template = `Practice ${pick(s)} daily.`;
+    else if(level==="medium") template = `${pick(s)} ${pick(v)} ${pick(e)}`;
+    else template = `To master ${pick(s)}, ${pick(v)} ${pick(e)} Stay curious and persistent.`;
+    // slight length adjust using DICT pools to combine
+    if(level==="hard" && Math.random()>0.5){
+      template += " " + DICT.hard[Math.floor(Math.random()*DICT.hard.length)].slice(0,40);
+    }
+    return template;
+  }
+
+  // ---- Quote selection ----
+  function loadRandomSentence(level){
+    const pool = DICT[level] || DICT.medium;
+    return pool[Math.floor(Math.random()*pool.length)];
+  }
+
+  function setQuote(text){
+    currentSentence = text;
+    // wrap each char in span for highlighting
+    quoteEl.innerHTML = currentSentence.split("").map(ch => `<span>${escapeHtml(ch)}</span>`).join("");
+  }
+
+  function escapeHtml(s){
+    return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  }
+
+  // ---- Timer and start/stop ----
+  function startTest(){
+    challengeMode = challengeToggle.checked;
+    totalTime = challengeMode ? CHALLENGE_TOTAL : NORMAL_TOTAL;
+    modeLabel.textContent = challengeMode ? `Challenge (${totalTime}s)` : `Normal (${totalTime}s)`;
+
+    // initial sentence: either AI-generated or pool
+    currentSentence = generateAIQuote(difficultyEl.value) || loadRandomSentence(difficultyEl.value);
+    setQuote(currentSentence);
+
+    inputEl.value = "";
+    inputEl.disabled = false;
+    inputEl.focus();
+    elapsed = 0;
+    wordsAccum = 0;
+    started = true;
+    play(startSound);
+
+    startBtn.disabled = true;
+    restartBtn.disabled = false;
+    saveResultBtn.style.display = "none";
+
+    clearInterval(intervalId);
+    intervalId = setInterval(tick, 1000);
+    updateProgress();
+    updateStats(0,0);
+  }
+
+  function restartTest(){
+    clearInterval(intervalId);
+    elapsed = 0;
+    started = false;
+    inputEl.value = "";
+    inputEl.disabled = true;
+    progressEl.style.width = "0%";
+    timerEl.textContent = "0s";
+    wpmEl.textContent = "0";
+    accuracyEl.textContent = "0%";
+    startBtn.disabled = false;
+    restartBtn.disabled = true;
+    saveResultBtn.style.display = "none";
+  }
+
+  function tick(){
+    elapsed++;
+    timerEl.textContent = elapsed + "s";
+    updateProgress();
+    if(elapsed >= totalTime){
+      finishTest();
+    }
+  }
+
+  function updateProgress(){
+    const pct = Math.min(100, (elapsed / totalTime) * 100);
+    progressEl.style.width = pct + "%";
+  }
+
+  // ---- Input handling & real-time highlight ----
+  inputEl.addEventListener('input', ()=>{
+    if(!started) return;
+    // play typing sound briefly
+    play(typeSound);
+
+    const typed = inputEl.value;
+    const spans = quoteEl.querySelectorAll('span');
+    let correctChars = 0;
+    for(let i=0;i<spans.length;i++){
+      const s = spans[i];
+      const ch = typed[i];
+      if(ch === undefined || ch === null){
+        s.classList.remove('correct','incorrect');
+      } else if(ch === s.textContent){
+        s.classList.add('correct'); s.classList.remove('incorrect'); correctChars++;
+      } else {
+        s.classList.add('incorrect'); s.classList.remove('correct');
+      }
+    }
+    const accuracy = Math.round((correctChars / currentSentence.length) * 100) || 0;
+    accuracyEl.textContent = accuracy + "%";
+
+    // If user finished this sentence exactly (non-challenge), finish test
+    if (!challengeMode && typed.trim() === currentSentence.trim()) {
+  // compute result
+  finishTest();
+  setTimeout(saveResult, 500); // ✅ name prompt after finishing sentence
+}
+
+   // In challengeMode: when user completes sentence, count words in typed sentence, reset input and load next
+    if(challengeMode){
+      if(typed.trim() === currentSentence.trim()){
+        const words = typed.split(/\s+/).filter(Boolean).length;
+        wordsAccum += words;
+        // generate new sentence and reset input
+        currentSentence = generateAIQuote(difficultyEl.value) || loadRandomSentence(difficultyEl.value);
+        setQuote(currentSentence);
+        inputEl.value = "";
+      }
+    }
+
+    // live WPM update (approx)
+    const typedWords = inputEl.value.trim().split(/\s+/).filter(Boolean).length + (challengeMode ? wordsAccum : 0);
+    const minutes = Math.max( (elapsed || 1) / 60, 1/60 );
+    const liveWpm = Math.round(typedWords / minutes);
+    wpmEl.textContent = liveWpm;
+  });
+
+  // ---- Finish and calculate results ----
+  function finishTest(){
+    if(!started && !challengeMode) return;
+    started = false;
+    clearInterval(intervalId);
+    inputEl.disabled = true;
+    play(finishSound);
+
+    // compute words and accuracy
+    let totalWords = 0;
+    if(challengeMode){
+      // include any current typed words partially
+      totalWords = wordsAccum + inputEl.value.trim().split(/\s+/).filter(Boolean).length;
+    } else {
+      totalWords = inputEl.value.trim().split(/\s+/).filter(Boolean).length;
+    }
+    const minutes = Math.max(elapsed / 60, 1/60);
+    const wpm = Math.round(totalWords / minutes);
+    // accuracy compare typed vs currentSentence (for non-challenge use last typed or for challenge average approximate)
+    const typed = inputEl.value || "";
+    const compareTo = challengeMode ? currentSentence : currentSentence;
+    const correctChars = typed.split("").filter((ch,i)=> ch === compareTo[i]).length || 0;
+    const accuracy = Math.round((correctChars / compareTo.length) * 100) || 0;
+
+    // show final
+    wpmEl.textContent = wpm;
+    accuracyEl.textContent = accuracy + "%";
+    startBtn.disabled = false;
+    restartBtn.disabled = true;
+    saveResultBtn.style.display = "inline-block";
+
+    lastResult = { wpm, accuracy, date: (new Date()).toLocaleString(), mode: challengeMode ? 'challenge' : 'normal', difficulty: difficultyEl.value };
+    lastRunEl.textContent = `${lastResult.wpm} WPM (${lastResult.accuracy}%)`;
+
+    // save to history graph
+    addHistory(wpm);
+  }
+
+  // ---- Leaderboard functions ----
+  function loadLeaderboard(){
+    const raw = localStorage.getItem(KEY_LEADER);
+    try{
+      return raw ? JSON.parse(raw) : [];
+    } catch(e){ return []; }
+  }
+  function saveLeaderboard(arr){
+    localStorage.setItem(KEY_LEADER, JSON.stringify(arr.slice(0,5)));
+    renderLeaderboard();
+  }
+  function renderLeaderboard(){
+    const arr = loadLeaderboard();
+    leaderboardList.innerHTML = arr.length ? arr.map((r,i)=>`<li>${i+1}. <strong>${escapeHtml(r.name)}</strong> — ${r.wpm} WPM, ${r.accuracy}% <div class="small" style="font-size:11px;color:var(--muted)">${r.date}</div></li>`).join('') : `<li style="opacity:.7">No saved results yet</li>`;
+  }
+  clearBoardBtn.addEventListener('click', ()=>{
+    if(!confirm('Clear leaderboard?')) return;
+    localStorage.removeItem(KEY_LEADER);
+    renderLeaderboard();
+  });
+
+  saveResultBtn.addEventListener('click', ()=>{
+    if(!lastResult) return alert('No recent result to save.');
+    const name = prompt('Enter name for leaderboard (max 20 chars):','Player');
+    if(!name) return;
+    const data = loadLeaderboard();
+    data.push({ name: name.slice(0,20), wpm: lastResult.wpm, accuracy: lastResult.accuracy, date: lastResult.date });
+    data.sort((a,b)=> b.wpm - a.wpm);
+    saveLeaderboard(data);
+    saveResultBtn.style.display = 'none';
+  });
+
+  // ---- History (last 5 WPM) & graph ----
+  function loadHistory(){ try{ return JSON.parse(localStorage.getItem(KEY_HISTORY) || "[]"); }catch(e){ return []; } }
+  function saveHistory(arr){ localStorage.setItem(KEY_HISTORY, JSON.stringify(arr.slice(-5))); renderHistory(); }
+  function addHistory(wpm){
+    const arr = loadHistory();
+    arr.push({wpm, date: (new Date()).toLocaleString()});
+    saveHistory(arr);
+  }
+  function renderHistory(){
+    const arr = loadHistory();
+    historyCountEl.textContent = arr.length;
+    // draw graph
+    const ctx = graph.getContext('2d');
+    const w = graph.width;
+    const h = graph.height;
+    ctx.clearRect(0,0,w,h);
+    if(!arr.length){
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.font = '13px Inter, Arial'; ctx.fillText('No history yet — take a test!', 14, 28);
+      avgWpmEl.textContent = '—';
+      return;
+    }
+    const values = arr.map(x=>x.wpm);
+    const max = Math.max(...values, 10);
+    const padding = 18;
+    const barW = (w - padding*2) / arr.length - 10;
+    // draw bars
+    for(let i=0;i<arr.length;i++){
+      const val = values[i];
+      const x = padding + i*(barW+10);
+      const barH = Math.max(4, Math.round((val/max) * (h - 40)));
+      ctx.fillStyle = 'rgba(0,123,255,0.9)';
+      ctx.fillRect(x, h - padding - barH, barW, barH);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.font = '12px Inter, Arial';
+      ctx.fillText(val + ' wpm', x, h - padding - barH - 8);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.font = '11px Inter, Arial';
+      ctx.fillText(new Date(arr[i].date).toLocaleDateString(), x, h - 6);
+    }
+    // avg
+    const avg = Math.round(values.reduce((a,b)=>a+b,0)/values.length);
+    avgWpmEl.textContent = avg + ' WPM';
+  }
+
+  // show history button
+  showHistoryBtn.addEventListener('click', ()=> {
+    const arr = loadHistory();
+    if(!arr.length) return alert('No history yet.');
+    alert('Last results:\\n' + arr.map(a=>`${a.wpm} WPM — ${a.date}`).join('\\n'));
+  });
+
+  // ---- Theme & sound ----
+  themeBtn.addEventListener('click', ()=>{
+    document.body.classList.toggle('dark');
+    themeBtn.textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+  });
+  toggleSoundBtn.addEventListener('click', ()=>{
+    soundOn = !soundOn;
+    toggleSoundBtn.textContent = soundOn ? '🔊 Sound: On' : '🔇 Sound: Off';
+  });
+
+  // ---- Export (JSON) ----
+  exportBtn.addEventListener('click', ()=>{
+    const payload = {
+      leaderboard: loadLeaderboard(),
+      history: loadHistory()
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'typing_tester_export.json'; document.body.appendChild(a); a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 5000);
+  });
+
+  // ---- AI Quote button ----
+  aiQuoteBtn.addEventListener('click', ()=>{
+    const quote = generateAIQuote(difficultyEl.value);
+    setQuote(quote);
+  });
+
+  // ---- start/restart bindings ----
+  startBtn.addEventListener('click', startTest);
+  restartBtn.addEventListener('click', restartTest);
+
+  // toggles
+  challengeToggle.addEventListener('change', ()=>{
+    modeLabel.textContent = challengeToggle.checked ? `Challenge (${CHALLENGE_TOTAL}s)` : `Normal (${NORMAL_TOTAL}s)`;
+  });
+
+  // clear selection safety
+  document.addEventListener('keydown', e=>{
+    if(e.key==='Escape') restartTest();
+  });
+
+  // ---- init UI ----
+  (function init(){
+    // initial quote
+    setQuote(loadRandomSentence(difficultyEl.value));
+    renderLeaderboard();
+    renderHistory();
+    // show saved counts
+    historyCountEl.textContent = loadHistory().length;
+    // last run blank
+    lastRunEl.textContent = '—';
+  })();
+
+  // small helper to load random from DICT
+  function loadRandomSentence(level){
+    const pool = DICT[level] || DICT.medium;
+    return pool[Math.floor(Math.random()*pool.length)];
+  }
+
+  // ---- small UX: when difficulty changes, generate new quote ----
+  difficultyEl.addEventListener('change', ()=> setQuote(loadRandomSentence(difficultyEl.value)));
+
+  // Provide initial accessibility focus
+  startBtn.focus();
+
+})();
+</script>
+</body>
+</html>
